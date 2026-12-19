@@ -1,0 +1,22 @@
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+
+dependencyResolutionManagement {
+    repositoriesMode = RepositoriesMode.PREFER_PROJECT
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+
+rootProject.name = 'MCLauncher'
+
+// Shared launcher logic (pure Java, used by Android now and PC later)
+include ':core'
+// Android app (phone launcher)
+include ':android'
