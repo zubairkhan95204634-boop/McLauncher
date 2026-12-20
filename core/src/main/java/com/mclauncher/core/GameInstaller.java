@@ -64,7 +64,41 @@ public final class GameInstaller {
     }
 
     public InstallResult install(String versionId, ProgressListener l) throws IOException {
-        return installMeta(loadVersion(versionId, l), l);
+        InstallResult r = installMeta(loadVersion(versionId, l), l);
+        Files.deleteIfExists(installMarker(versionId));
+        markInstalled(versionId);
+        return r;
+    }
+
+    /** File whose presence says this version finished a full install (all downloads verified). */
+    public Path installMarker(String versionId) {
+        return root.resolve("versions").resolve(versionId).resolve(".mcl_installed");
+    }
+
+    public boolean isInstalled(String versionId) {
+        return Files.isRegularFile(installMarker(versionId));
+    }
+
+    public void markInstalled(String versionId) throws IOException {
+        Files.createFile(installMarker(versionId));
+    }
+
+    /** Same as {@link #install} but reads only what is already on disk: no network, no downloads. */
+    public InstallResult resolveInstalled(String versionId) throws IOException {
+        VersionMeta meta = readFromDisk(versionId);
+        Plan plan = planLibraries(meta);
+        Path nativesDir = root.resolve("versions").resolve(meta.id).resolve("natives");
+        return new InstallResult(meta, plan.classpath, plan.nativeJars, root.resolve("assets"), nativesDir);
+    }
+
+    private VersionMeta readFromDisk(String versionId) throws IOException {
+        Path json = root.resolve("versions").resolve(versionId).resolve(versionId + ".json");
+        if (!Files.isRegularFile(json)) throw new IOException("Version " + versionId + " is not installed");
+        VersionMeta meta = gson.fromJson(new String(Files.readAllBytes(json), StandardCharsets.UTF_8), VersionMeta.class);
+        if (meta.inheritsFrom != null && !meta.inheritsFrom.isEmpty()) {
+            meta = VersionMerger.merge(meta, readFromDisk(meta.inheritsFrom));
+        }
+        return meta;
     }
 
     /**

@@ -1,6 +1,7 @@
 #include <jni.h>
 #include <dlfcn.h>
 #include <fcntl.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -17,7 +18,7 @@ typedef jint (*create_vm_fn)(JavaVM **vm, void **env, void *args);
 JNIEXPORT jboolean JNICALL
 Java_com_mclauncher_app_JvmBridge_redirectOutput(JNIEnv *env, jclass cls, jstring jpath) {
     const char *path = (*env)->GetStringUTFChars(env, jpath, NULL);
-    int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    int fd = open(path, O_WRONLY | O_CREAT | O_APPEND, 0644);
     (*env)->ReleaseStringUTFChars(env, jpath, path);
     if (fd < 0) return JNI_FALSE;
     dup2(fd, STDOUT_FILENO);
@@ -34,6 +35,22 @@ Java_com_mclauncher_app_JvmBridge_preload(JNIEnv *env, jclass cls, jstring jpath
     if (h == NULL) LOGE("preload %s failed: %s", path, dlerror());
     (*env)->ReleaseStringUTFChars(env, jpath, path);
     return h != NULL ? JNI_TRUE : JNI_FALSE;
+}
+
+/*
+ * ART installs its own signal handlers. The JVM needs a clean slate (it uses SIGSEGV for null checks
+ * and installs its own handlers), otherwise the process dies as soon as the JVM starts.
+ * SIGSEGV is ignored instead of default because Android warns about SIG_DFL on it.
+ * Signals 32-34 belong to bionic (timers, debuggerd) and are left alone.
+ */
+static void reset_signal_handlers(void) {
+    struct sigaction sa;
+    memset(&sa, 0, sizeof(sa));
+    for (int s = 1; s < NSIG; s++) {
+        if (s == SIGKILL || s == SIGSTOP || (s >= 32 && s <= 34)) continue;
+        sa.sa_handler = (s == SIGSEGV) ? SIG_IGN : SIG_DFL;
+        sigaction(s, &sa, NULL);
+    }
 }
 
 static char **to_c_strings(JNIEnv *env, jobjectArray arr, int *count) {
@@ -92,11 +109,18 @@ Java_com_mclauncher_app_JvmBridge_run(JNIEnv *env, jclass cls, jstring jlibjvm, 
 
     JavaVM *vm = NULL;
     JNIEnv *venv = NULL;
+    fprintf(stderr, "native: libjvm loaded, %d options, creating VM\n", nopts);
+    fflush(stderr);
+    reset_signal_handlers();
     jint rc = create(&vm, (void **) &venv, &args);
     if (rc != JNI_OK) {
         LOGE("JNI_CreateJavaVM failed: %d", rc);
+        fprintf(stderr, "native: JNI_CreateJavaVM failed: %d\n", (int) rc);
+        fflush(stderr);
         return -3;
     }
+    fprintf(stderr, "native: VM created, calling main\n");
+    fflush(stderr);
 
     const char *main_name = (*env)->GetStringUTFChars(env, jmain, NULL);
     char *slashed = strdup(main_name);
