@@ -269,7 +269,7 @@ public class GameActivity extends Activity {
         ui.postDelayed(new Runnable() {
             @Override
             public void run() {
-                String text = Diag.readAll(this, gameDirFile);
+                String text = Diag.readAll(GameActivity.this, gameDirFile);
                 if (text.isEmpty()) text = "(log is empty)";
                 if (!finalStatus.isEmpty()) text += "\n\n== " + finalStatus + " ==";
                 logView.setText(text);
