@@ -49,11 +49,14 @@ public class GameActivity extends Activity {
     private File logFile;
     private volatile String finalStatus = "";
     private boolean viewOnly;
+    private File gameDirFile;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        Diag.note(this, "GameActivity.onCreate viewOnly=" + getIntent().getBooleanExtra(EXTRA_VIEW_ONLY, false));
         File gameDir = new File(getIntent().getStringExtra(EXTRA_GAME_DIR));
+        gameDirFile = gameDir;
         File logs = new File(gameDir, "logs");
         logs.mkdirs();
         logFile = new File(logs, "mclauncher-latest.log");
@@ -72,7 +75,6 @@ public class GameActivity extends Activity {
             // the log is best effort
         }
         log("launch requested, pid " + android.os.Process.myPid());
-        installCrashHandler();
 
         final int major = getIntent().getIntExtra(EXTRA_MAJOR, 17);
         final String[] jvmArgs = getIntent().getStringArrayExtra(EXTRA_JVM_ARGS);
@@ -153,27 +155,18 @@ public class GameActivity extends Activity {
 
     private void copyLog() {
         ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
-        cm.setPrimaryClip(ClipData.newPlainText("MCLauncher log", readTail(logFile, 60000)));
+        cm.setPrimaryClip(ClipData.newPlainText("MCLauncher log", Diag.readAll(this, gameDirFile)));
         Toast.makeText(this, "Log copied", Toast.LENGTH_SHORT).show();
     }
 
     /** Appends one line to the log file right away. Safe to call from any thread. */
     private void log(String line) {
+        Diag.note(this, line);
         try (FileOutputStream out = new FileOutputStream(logFile, true)) {
             out.write(("[launcher] " + line + "\n").getBytes("UTF-8"));
         } catch (Exception ignored) {
             // the log is best effort
         }
-    }
-
-    private void installCrashHandler() {
-        final Thread.UncaughtExceptionHandler old = Thread.getDefaultUncaughtExceptionHandler();
-        Thread.setDefaultUncaughtExceptionHandler((thread, e) -> {
-            StringWriter sw = new StringWriter();
-            e.printStackTrace(new PrintWriter(sw));
-            log("UNCAUGHT in " + thread.getName() + ":\n" + sw);
-            if (old != null) old.uncaughtException(thread, e);
-        });
     }
 
     private void runGame(int major, String[] jvmArgs, String mainClass, String[] appArgs, File gameDir) {
@@ -276,7 +269,7 @@ public class GameActivity extends Activity {
         ui.postDelayed(new Runnable() {
             @Override
             public void run() {
-                String text = readTail(logFile, 14000);
+                String text = Diag.readAll(this, gameDirFile);
                 if (text.isEmpty()) text = "(log is empty)";
                 if (!finalStatus.isEmpty()) text += "\n\n== " + finalStatus + " ==";
                 logView.setText(text);

@@ -408,9 +408,12 @@ public class MainActivity extends Activity {
         final String typed = nameInput.getText().toString().trim();
         final String name = typed.isEmpty() ? "Steve" : typed;
         final int memory = memoryMb();
+        Diag.reset(this);
+        Diag.note(this, "Play pressed: version " + id + ", memory " + memory);
         bg.execute(() -> {
             try {
                 InstallResult r = installer.resolveInstalled(id);
+                Diag.note(this, "version resolved, " + r.classpath.size() + " classpath entries");
                 LaunchOptions o = new LaunchOptions();
                 o.os = Os.androidArm64();
                 o.gameDir = gameDir;
@@ -423,9 +426,14 @@ public class MainActivity extends Activity {
                 i.putExtra(GameActivity.EXTRA_MAIN, parts.mainClass);
                 i.putExtra(GameActivity.EXTRA_APP_ARGS, parts.gameArgs.toArray(new String[0]));
                 i.putExtra(GameActivity.EXTRA_GAME_DIR, gameDir.toAbsolutePath().toString());
-                runOnUiThread(() -> startActivity(i));
-            } catch (Exception e) {
-                setStatus("Cannot start: " + e.getMessage(), true);
+                Diag.note(this, "built launch command: " + parts.jvmArgs.size() + " jvm args, main " + parts.mainClass);
+                runOnUiThread(() -> {
+                    Diag.note(this, "starting GameActivity");
+                    startActivity(i);
+                });
+            } catch (Throwable e) {
+                Diag.note(this, "play failed: " + e);
+                setStatus("Cannot start: " + e, true);
             }
         });
     }
