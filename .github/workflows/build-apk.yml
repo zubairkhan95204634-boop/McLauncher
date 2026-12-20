@@ -23,7 +23,9 @@ jobs:
             curl -fL --retry 3 -o android/src/main/assets/runtime/jre$v.zip $base/jre$v-pojav.zip
           done
           ls -la android/src/main/assets/runtime
-          unzip -l android/src/main/assets/runtime/jre17.zip | grep -E "libjvm|libjli|libjava.so" | head
+          echo "=== zip layout ==="
+          unzip -l android/src/main/assets/runtime/jre17.zip | head -40
+          echo "=== end layout ==="
 
       - name: Make gradlew executable
         run: chmod +x ./gradlew
