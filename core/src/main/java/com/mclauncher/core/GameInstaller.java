@@ -64,15 +64,35 @@ public final class GameInstaller {
     }
 
     public InstallResult install(String versionId, ProgressListener l) throws IOException {
-        VersionManifest m = fetchManifest();
-        VersionManifest.Entry e = m.find(versionId);
-        if (e == null) throw new IOException("Unknown version: " + versionId);
+        return installMeta(loadVersion(versionId, l), l);
+    }
+
+    /**
+     * Loads a version JSON. Vanilla versions are downloaded from the manifest; versions that only exist on disk
+     * (Fabric/Forge profiles, or any version while offline) are read from versions/&lt;id&gt;/&lt;id&gt;.json.
+     * Modded versions are merged with the version they inherit from.
+     */
+    public VersionMeta loadVersion(String versionId, ProgressListener l) throws IOException {
         Path json = root.resolve("versions").resolve(versionId).resolve(versionId + ".json");
-        l.onProgress("version", 0, 1);
-        Downloader.download(e.url, json, e.sha1);
-        l.onProgress("version", 1, 1);
+        VersionManifest.Entry entry = null;
+        IOException manifestError = null;
+        try {
+            entry = fetchManifest().find(versionId);
+        } catch (IOException ex) {
+            manifestError = ex;
+        }
+        if (entry != null) {
+            l.onProgress("version", 0, 1);
+            Downloader.download(entry.url, json, entry.sha1);
+            l.onProgress("version", 1, 1);
+        } else if (!Files.isRegularFile(json)) {
+            throw manifestError != null ? manifestError : new IOException("Unknown version: " + versionId);
+        }
         VersionMeta meta = gson.fromJson(new String(Files.readAllBytes(json), StandardCharsets.UTF_8), VersionMeta.class);
-        return installMeta(meta, l);
+        if (meta.inheritsFrom != null && !meta.inheritsFrom.isEmpty()) {
+            meta = VersionMerger.merge(meta, loadVersion(meta.inheritsFrom, l));
+        }
+        return meta;
     }
 
     /** Installs from an already-loaded version JSON (also handy for offline tests). */
@@ -130,7 +150,8 @@ public final class GameInstaller {
             }
         }
         if (meta.downloads != null && meta.downloads.client != null) {
-            Path jar = root.resolve("versions").resolve(meta.id).resolve(meta.id + ".jar");
+            String jarId = meta.jarId != null ? meta.jarId : meta.id;
+            Path jar = root.resolve("versions").resolve(jarId).resolve(jarId + ".jar");
             plan.jobs.add(new Job(meta.downloads.client.url, jar, meta.downloads.client.sha1));
             plan.classpath.add(jar);
         }

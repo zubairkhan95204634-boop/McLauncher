@@ -22,7 +22,30 @@ public final class LaunchCommandBuilder {
 
     private LaunchCommandBuilder() { }
 
+    /** The launch command split into the three parts an embedded JVM needs (no java executable). */
+    public static final class Parts {
+        public final List<String> jvmArgs;
+        public final String mainClass;
+        public final List<String> gameArgs;
+
+        Parts(List<String> jvmArgs, String mainClass, List<String> gameArgs) {
+            this.jvmArgs = jvmArgs;
+            this.mainClass = mainClass;
+            this.gameArgs = gameArgs;
+        }
+    }
+
     public static List<String> build(InstallResult r, Account acc, LaunchOptions o) {
+        Parts p = parts(r, acc, o);
+        List<String> cmd = new ArrayList<>();
+        cmd.add(o.javaPath);
+        cmd.addAll(p.jvmArgs);
+        cmd.add(p.mainClass);
+        cmd.addAll(p.gameArgs);
+        return cmd;
+    }
+
+    public static Parts parts(InstallResult r, Account acc, LaunchOptions o) {
         VersionMeta m = r.meta;
         String sep = o.os.name.equals("windows") ? ";" : ":";
         StringBuilder cp = new StringBuilder();
@@ -76,14 +99,13 @@ public final class LaunchCommandBuilder {
             game = new ArrayList<>();
         }
 
-        List<String> cmd = new ArrayList<>();
-        cmd.add(o.javaPath);
-        cmd.add("-Xmx" + o.maxMemoryMb + "M");
-        cmd.addAll(o.extraJvmArgs);
-        for (String s : jvm) cmd.add(substitute(s, v));
-        cmd.add(m.mainClass);
-        for (String s : game) cmd.add(substitute(s, v));
-        return cmd;
+        List<String> jvmOut = new ArrayList<>();
+        jvmOut.add("-Xmx" + o.maxMemoryMb + "M");
+        jvmOut.addAll(o.extraJvmArgs);
+        for (String s : jvm) jvmOut.add(substitute(s, v));
+        List<String> gameOut = new ArrayList<>();
+        for (String s : game) gameOut.add(substitute(s, v));
+        return new Parts(jvmOut, m.mainClass, gameOut);
     }
 
     static String substitute(String s, Map<String, String> vars) {

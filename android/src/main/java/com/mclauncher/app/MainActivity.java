@@ -1,6 +1,7 @@
 package com.mclauncher.app;
 
 import android.app.Activity;
+import android.content.Intent;
 import android.os.Bundle;
 import android.text.InputType;
 import android.view.Gravity;
@@ -35,7 +36,6 @@ import java.util.concurrent.Executors;
 public class MainActivity extends Activity {
 
     private final ExecutorService bg = Executors.newSingleThreadExecutor();
-    private final GameRuntime runtime = new StubGameRuntime();
 
     private Spinner versionSpinner;
     private EditText nameInput;
@@ -144,17 +144,25 @@ public class MainActivity extends Activity {
                     status.setText("Installing " + id + " (" + stage + " " + done + "/" + total + ")");
                 }));
                 NativesExtractor.extract(r.nativeJars, r.nativesDir);
+                int major = javaMajor(r);
+                setStatus("Unpacking Java " + major + " runtime...");
+                RuntimeInstaller.ensure(this, major);
                 installed = r;
                 runOnUiThread(() -> {
                     installButton.setEnabled(true);
                     playButton.setEnabled(true);
-                    status.setText(id + " is installed. Press Play.");
+                    status.setText(id + " is installed (Java " + major + "). Press Play.");
                 });
             } catch (Exception e) {
                 runOnUiThread(() -> installButton.setEnabled(true));
                 setStatus("Install failed: " + e.getMessage());
             }
         });
+    }
+
+    private static int javaMajor(InstallResult r) {
+        int m = r.meta.javaVersion != null ? r.meta.javaVersion.majorVersion : 8;
+        return m >= 21 ? 21 : 17; // only these two runtimes are bundled for now
     }
 
     private void play() {
@@ -165,20 +173,16 @@ public class MainActivity extends Activity {
         LaunchOptions o = new LaunchOptions();
         o.os = Os.androidArm64();
         o.gameDir = gameDir;
-        o.javaPath = runtime.javaPath(this);
         o.maxMemoryMb = 1536;
-        List<String> cmd = LaunchCommandBuilder.build(installed, Account.offline(name), o);
+        LaunchCommandBuilder.Parts parts = LaunchCommandBuilder.parts(installed, Account.offline(name), o);
 
-        if (!runtime.isReady(this)) {
-            status.setText("Game files are ready, but the game runtime (JRE + LWJGL3 + GL bridge) "
-                    + "is not integrated yet. The command that will be run:\n\n" + String.join(" ", cmd));
-            return;
-        }
-        try {
-            runtime.launch(this, cmd);
-        } catch (Exception e) {
-            status.setText("Launch failed: " + e.getMessage());
-        }
+        Intent i = new Intent(this, GameActivity.class);
+        i.putExtra(GameActivity.EXTRA_MAJOR, javaMajor(installed));
+        i.putExtra(GameActivity.EXTRA_JVM_ARGS, parts.jvmArgs.toArray(new String[0]));
+        i.putExtra(GameActivity.EXTRA_MAIN, parts.mainClass);
+        i.putExtra(GameActivity.EXTRA_APP_ARGS, parts.gameArgs.toArray(new String[0]));
+        i.putExtra(GameActivity.EXTRA_GAME_DIR, gameDir.toAbsolutePath().toString());
+        startActivity(i);
     }
 
     private void setStatus(String text) {

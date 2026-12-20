@@ -12,13 +12,15 @@ public class VersionMeta {
     public String type;
     public String mainClass;
     public String minecraftArguments; // legacy (pre-1.13)
-    public String inheritsFrom;       // modded versions (not merged yet)
+    public String inheritsFrom;       // modded versions: merged with the parent by VersionMerger
     public String assets;
     public AssetIndexRef assetIndex;
     public Downloads downloads;
     public JavaVersion javaVersion;
     public List<Library> libraries = new ArrayList<>();
     public Arguments arguments;       // modern (1.13+)
+    /** Version folder that holds the client jar (the parent's id for merged modded versions). Not part of the JSON. */
+    public transient String jarId;
 
     public static class AssetIndexRef {
         public String id;

@@ -31,6 +31,14 @@ public final class SelfTest {
             + "\"jvm\":[{\"rules\":[{\"action\":\"allow\",\"os\":{\"name\":\"osx\"}}],\"value\":\"-XstartOnFirstThread\"},"
             + "\"-Djava.library.path=${natives_directory}\",\"-cp\",\"${classpath}\"]}}";
 
+    private static int countLib(VersionMeta m, String groupArtifact) {
+        int n = 0;
+        for (VersionMeta.Library l : m.libraries) {
+            if (l.name != null && l.name.startsWith(groupArtifact + ":")) n++;
+        }
+        return n;
+    }
+
     private static void check(String what, boolean ok) {
         System.out.println((ok ? "PASS  " : "FAIL  ") + what);
         if (!ok) failures++;
@@ -84,6 +92,36 @@ public final class SelfTest {
 
         Set<String> f = new HashSet<>();
         check("rules: no rules = allowed", Rules.allowed(null, os, f));
+
+        o.os = os;
+        LaunchCommandBuilder.Parts parts = LaunchCommandBuilder.parts(res, acc, o);
+        check("parts: main class and no java path", parts.mainClass.equals("net.minecraft.client.main.Main")
+                && !parts.jvmArgs.contains("/usr/bin/java"));
+        check("parts: jvm args hold memory and classpath flag", parts.jvmArgs.contains("-Xmx2048M") && parts.jvmArgs.contains("-cp"));
+        check("parts: game args hold username", parts.gameArgs.contains("Steve"));
+
+        String fabric = "{\"id\":\"fabric-loader-0.15-1.20.1\",\"inheritsFrom\":\"1.20.1\","
+                + "\"mainClass\":\"net.fabricmc.loader.impl.launch.knot.KnotClient\","
+                + "\"libraries\":[{\"name\":\"a:b:2\",\"url\":\"http://m/\"},{\"name\":\"net.fabricmc:loader:0.15\",\"url\":\"http://m/\"}],"
+                + "\"arguments\":{\"game\":[],\"jvm\":[\"-DFabricMcEmu=x\"]}}";
+        VersionMeta merged = VersionMerger.merge(new Gson().fromJson(fabric, VersionMeta.class), meta);
+        check("merge: child main class wins", merged.mainClass.endsWith("KnotClient"));
+        check("merge: id is the child's", merged.id.equals("fabric-loader-0.15-1.20.1"));
+        check("merge: client jar comes from parent", "1.20.1".equals(merged.jarId));
+        check("merge: same library appears once, child version wins", countLib(merged, "a:b") == 1 && merged.libraries.get(0).name.equals("a:b:2"));
+        check("merge: parent assets kept", merged.assetIndex != null && merged.assetIndex.id.equals("5"));
+        check("merge: jvm args are parent then child", merged.arguments.jvm.size() == meta.arguments.jvm.size() + 1);
+        GameInstaller.Plan mp = gi.planLibraries(merged);
+        check("merge: client jar path uses parent folder", mp.classpath.get(mp.classpath.size() - 1).toString().endsWith("versions/1.20.1/1.20.1.jar"));
+
+        check("java version: 1.8.0_392 is 8", JavaFinder.parseMajor("openjdk version \"1.8.0_392\"") == 8);
+        check("java version: 17.0.9 is 17", JavaFinder.parseMajor("openjdk version \"17.0.9\" 2023") == 17);
+        check("java version: 21 is 21", JavaFinder.parseMajor("java version \"21\"") == 21);
+        check("java version: garbage is -1", JavaFinder.parseMajor("command not found") == -1);
+        List<JavaFinder.JavaInstall> installs = java.util.Arrays.asList(
+                new JavaFinder.JavaInstall("j8", 8), new JavaFinder.JavaInstall("j21", 21), new JavaFinder.JavaInstall("j17", 17));
+        check("java pick: smallest that is new enough", JavaFinder.pick(installs, 17).command.equals("j17"));
+        check("java pick: none when too old", JavaFinder.pick(installs, 25) == null);
 
         System.out.println(failures == 0 ? "\nALL PASSED" : "\n" + failures + " FAILED");
         System.exit(failures == 0 ? 0 : 1);

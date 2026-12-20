@@ -5,6 +5,7 @@
 
     <application
         android:allowBackup="false"
+        android:largeHeap="true"
         android:label="MCLauncher"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
 
@@ -17,5 +18,12 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Own process: a process can create only one JVM, so each launch needs a fresh one. -->
+        <activity
+            android:name=".GameActivity"
+            android:exported="false"
+            android:process=":game"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
     </application>
 </manifest>

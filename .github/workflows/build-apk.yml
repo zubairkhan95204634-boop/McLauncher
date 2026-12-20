@@ -15,6 +15,16 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Download ARM64 Java runtimes (OpenJDK builds, GPLv2 with Classpath Exception)
+        run: |
+          mkdir -p android/src/main/assets/runtime
+          base=https://github.com/MojoLauncher/android-openjdk-build-multiarch/releases/download/rolling
+          for v in 17 21; do
+            curl -fL --retry 3 -o android/src/main/assets/runtime/jre$v.zip $base/jre$v-pojav.zip
+          done
+          ls -la android/src/main/assets/runtime
+          unzip -l android/src/main/assets/runtime/jre17.zip | grep -E "libjvm|libjli|libjava.so" | head
+
       - name: Make gradlew executable
         run: chmod +x ./gradlew
 
