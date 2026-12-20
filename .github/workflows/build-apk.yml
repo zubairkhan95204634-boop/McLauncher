@@ -15,17 +15,27 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Download ARM64 Java runtimes (OpenJDK builds, GPLv2 with Classpath Exception)
+      # The runtime zips hold .tar.xz archives (universal files + one per CPU). Android cannot unpack
+      # tar.xz without extra libraries, so only the ARM64 parts are extracted here and bundled as a plain zip.
+      - name: Prepare ARM64 Java runtimes (OpenJDK builds, GPLv2 with Classpath Exception)
         run: |
-          mkdir -p android/src/main/assets/runtime
+          out=$PWD/android/src/main/assets/runtime
+          mkdir -p "$out"
           base=https://github.com/MojoLauncher/android-openjdk-build-multiarch/releases/download/rolling
           for v in 17 21; do
-            curl -fL --retry 3 -o android/src/main/assets/runtime/jre$v.zip $base/jre$v-pojav.zip
+            w=$RUNNER_TEMP/jre$v
+            mkdir -p "$w/src" "$w/tree"
+            curl -fL --retry 3 -o "$w/jre.zip" "$base/jre$v-pojav.zip"
+            unzip -q "$w/jre.zip" -d "$w/src"
+            tar -xJf "$w/src/universal.tar.xz" -C "$w/tree"
+            tar -xJf "$w/src/bin-arm64.tar.xz" -C "$w/tree"
+            cat "$w/src/version"; echo
+            echo "symlinks in jre$v:"; find "$w/tree" -type l | head
+            (cd "$w/tree" && zip -qr "$out/jre$v.zip" .)
+            echo "libjvm / libjli / libjava in jre$v:"
+            unzip -l "$out/jre$v.zip" | grep -E "libjvm.so|libjli.so|libjava.so" || true
           done
-          ls -la android/src/main/assets/runtime
-          echo "=== zip layout ==="
-          unzip -l android/src/main/assets/runtime/jre17.zip | head -40
-          echo "=== end layout ==="
+          ls -la "$out"
 
       - name: Make gradlew executable
         run: chmod +x ./gradlew
