@@ -432,8 +432,9 @@ public class MainActivity extends Activity {
                     startActivity(i);
                 });
             } catch (Throwable e) {
-                Diag.note(this, "play failed: " + e);
-                setStatus("Cannot start: " + e, true);
+                Diag.noteError(this, "play failed", e);
+                Throwable root = e.getCause() != null ? e.getCause() : e;
+                setStatus("Cannot start: " + root, true);
             }
         });
     }

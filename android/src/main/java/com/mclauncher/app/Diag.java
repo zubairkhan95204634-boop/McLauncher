@@ -55,6 +55,13 @@ public final class Diag {
         append(new File(dir(c), "trace.log"), time + " [" + processName() + "] " + line + "\n");
     }
 
+    /** Notes a problem with its full stack trace, including every "caused by". */
+    public static void noteError(Context c, String what, Throwable t) {
+        StringWriter sw = new StringWriter();
+        t.printStackTrace(new PrintWriter(sw));
+        note(c, what + ": " + sw);
+    }
+
     /** Clears the previous attempt's notes. Call when the user starts a new launch. */
     public static void reset(Context c) {
         new File(dir(c), "trace.log").delete();

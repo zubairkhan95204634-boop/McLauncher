@@ -18,7 +18,7 @@ import java.util.regex.Pattern;
  * On PC this goes to ProcessBuilder; on Android the same list is handed to the embedded runtime.
  */
 public final class LaunchCommandBuilder {
-    private static final Pattern VAR = Pattern.compile("\\$\\{([^}]+)}");
+    private static final Pattern VAR = Pattern.compile("\\$\\{([^\\}]+)\\}");
 
     private LaunchCommandBuilder() { }
 
