@@ -5,7 +5,7 @@
         <shape android:shape="rectangle">
             <stroke
                 android:width="@dimen/_2sdp"
-                android:color="#909090"/>
+                android:color="#5A4A8A"/>
         </shape>
     </item>
     <item android:drawable="?attr/selectableItemBackground"/>
