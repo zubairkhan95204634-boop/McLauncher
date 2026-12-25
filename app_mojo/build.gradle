@@ -6,6 +6,33 @@ plugins {
 
 import de.undercouch.gradle.tasks.download.Download
 
+// Mesa/Zink renderer libraries are not in this source tree. Fetch them from
+// the official MojoLauncher release APK (same justicia base) at build time so
+// the Zink (Vulkan) renderer shows up on Mali devices where LTW fails.
+tasks.register('fetchMesaLibs') {
+    doLast {
+        def wanted = ['libEGL_mesa.so', 'libdrm.so', 'libgallium_dri.so', 'libvulkan_freedreno.so'] as Set
+        def apkFile = new File(layout.buildDirectory.get().asFile, 'mojo-official.apk')
+        apkFile.parentFile.mkdirs()
+        if (!apkFile.exists() || apkFile.length() < 1000000) {
+            new URL('https://github.com/MojoLauncher/MojoLauncher/releases/download/justicia-h2/MojoLauncher-release.apk')
+                .withInputStream { input -> apkFile.withOutputStream { out -> out << input } }
+        }
+        def zip = new java.util.zip.ZipFile(apkFile)
+        zip.entries().each { entry ->
+            def parts = entry.name.split('/')
+            if (parts.length == 3 && parts[0] == 'lib' && wanted.contains(parts[2])) {
+                def dest = new File(projectDir, "src/main/jniLibs/${parts[1]}/${parts[2]}")
+                dest.parentFile.mkdirs()
+                zip.getInputStream(entry).withStream { input -> dest.withOutputStream { out -> out << input } }
+                println "fetchMesaLibs: ${entry.name} -> ${dest}"
+            }
+        }
+        zip.close()
+    }
+}
+tasks.named('preBuild') { dependsOn 'fetchMesaLibs' }
+
 static def getDate() { return new Date().format('yyyyMMdd') }
 
 static def getDateSeconds() {
